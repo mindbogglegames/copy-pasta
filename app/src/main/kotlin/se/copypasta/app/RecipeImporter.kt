@@ -1,5 +1,6 @@
 package se.copypasta.app
 
+import android.util.Log
 import java.io.IOException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
@@ -25,11 +26,7 @@ class RecipeImporter(private val fetch: (String) -> Document = ::download) {
 
     suspend fun fromUrl(url: String): ImportResult = withContext(Dispatchers.IO) {
         try {
-            val page = fetch(url)
-            // The address after redirects is the one worth keeping.
-            val draft = RecipeParser.parsePage(page, page.location().ifBlank { url })
-            if (draft == null) ImportResult.Failure("No recipe found on that page. You can copy the recipe text and paste it instead.")
-            else ImportResult.Success(draft.toMetric())
+            read(fetch(url), url)
         } catch (e: HttpStatusException) {
             ImportResult.Failure(
                 when (e.statusCode) {
@@ -49,6 +46,17 @@ class RecipeImporter(private val fetch: (String) -> Document = ::download) {
         } catch (e: IllegalArgumentException) {
             ImportResult.Failure("That isn't a web address.")
         }
+    }
+
+    private fun read(page: Document, url: String): ImportResult = try {
+        // The address after redirects is the one worth keeping.
+        val draft = RecipeParser.parsePage(page, page.location().ifBlank { url })
+        if (draft == null) ImportResult.Failure("No recipe found on that page. You can copy the recipe text and paste it instead.")
+        else ImportResult.Success(draft.toMetric())
+    } catch (e: RuntimeException) {
+        // Pages come in every shape, and one that trips up the parser shouldn't close the app.
+        Log.e("RecipeImporter", "Could not read $url", e)
+        ImportResult.Failure("The app couldn't make sense of that page. You can copy the recipe text and paste it instead.")
     }
 
     suspend fun fromText(text: String): ImportResult = withContext(Dispatchers.Default) {

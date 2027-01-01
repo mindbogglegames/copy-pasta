@@ -50,7 +50,7 @@ class MetricConverterTest {
         "1 quart vegetable stock" to "9.5 dl vegetable stock",
     )
 
-    @Test fun `pounds, ounces and sticks become grams`() = ingredients(
+    @Test fun `pounds and ounces and sticks become grams`() = ingredients(
         "1 lb ground beef" to "450 g ground beef",
         "1 lb. ground beef" to "450 g ground beef",
         "2 pounds chicken thighs" to "910 g chicken thighs",

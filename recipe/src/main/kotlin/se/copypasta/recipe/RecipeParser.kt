@@ -177,8 +177,10 @@ object RecipeParser {
         lines.map { it.copy(text = stripStepNumber(it.text), original = stripStepNumber(it.original)) }
             .filter { it.text.isNotBlank() }
 
+    // Android reads ":]" inside a character class as the end of a POSIX class, so keep the colon
+    // away from the bracket. The desktop JVM accepts it, so unit tests don't catch this.
     internal fun stripStepNumber(text: String): String =
-        text.replace(Regex("""^(?:(?:step|steg)\s*\d{1,2}\s*[:.)-]?\s+|\d{1,2}\s*[.):]\s+(?=\D))""", RegexOption.IGNORE_CASE), "").trim()
+        text.replace(Regex("""^(?:(?:step|steg)\s*\d{1,2}\s*[:.)-]?\s+|\d{1,2}\s*[.:)]\s+(?=\D))""", RegexOption.IGNORE_CASE), "").trim()
 
     /** Picks "4 servings" over "4" when a site gives both. */
     private fun servings(values: List<String>): String {
