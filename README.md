@@ -16,15 +16,15 @@ You need JDK 17 or later and the Android SDK.
 ./gradlew :app:assembleRelease  # app/build/outputs/apk/release/app-release.apk
 ```
 
-Release builds use the key described by `signing.properties` in the project root, which is not in the repository:
+Builds are signed with the key described by `signing.properties`. Put that file and `copy-pasta.jks` in the project root. Neither is in the repository:
 
 ```
-storeFile=/path/to/copy-pasta.jks
+storeFile=copy-pasta.jks
 storePassword=...
 keyAlias=copypasta
 keyPassword=...
 ```
 
-Without that file the build uses your local debug key, and the result can't update an app that was installed with the real key.
+With them, Android Studio's Run button and the release APKs can update each other on a phone. Without them, builds use your computer's own debug key, and Android refuses to install them over an app signed with the real one.
 
 Raise `versionCode` in `app/build.gradle.kts` for every APK that is handed out.
