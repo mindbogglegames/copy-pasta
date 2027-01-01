@@ -1,0 +1,4 @@
+<resources>
+    <style name="Theme.CopyPasta" parent="android:Theme.Material.Light.NoActionBar" />
+    <color name="launcher_background">#9C3F1F</color>
+</resources>
