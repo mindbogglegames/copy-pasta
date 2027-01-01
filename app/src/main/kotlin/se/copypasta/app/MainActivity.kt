@@ -21,6 +21,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
 
@@ -67,6 +68,7 @@ private fun Navigation(app: CopyPastaApp, shared: String?, onSharedHandled: () -
             val recipes by remember { app.recipes.all() }.collectAsStateWithLifecycle(null)
             RecipeListScreen(
                 recipes = recipes,
+                photos = app.photos,
                 onImport = { nav.navigate(IMPORT) { launchSingleTop = true } },
                 onOpen = { nav.navigate("recipe/$it") },
             )
@@ -89,6 +91,7 @@ private fun Navigation(app: CopyPastaApp, shared: String?, onSharedHandled: () -
                     onDiscard = importing::discardDraft,
                     onSave = {
                         importing.save { id ->
+                            app.fetchPhotos()
                             nav.navigate("recipe/$id") { popUpTo(LIST) }
                         }
                     },
@@ -98,7 +101,12 @@ private fun Navigation(app: CopyPastaApp, shared: String?, onSharedHandled: () -
         composable("recipe/{id}", arguments = listOf(navArgument("id") { type = NavType.LongType })) { entry ->
             val id = entry.arguments!!.getLong("id")
             val recipe by remember(id) { app.recipes.byId(id) }.collectAsStateWithLifecycle(null)
-            RecipeScreen(recipe = recipe, onBack = { nav.popBackStack() })
+            RecipeScreen(
+                recipe = recipe,
+                photos = app.photos,
+                onServings = { servings -> app.scope.launch { app.recipes.setChosenServings(id, servings) } },
+                onBack = { nav.popBackStack() },
+            )
         }
     }
 

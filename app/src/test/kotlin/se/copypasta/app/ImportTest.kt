@@ -22,6 +22,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import se.copypasta.recipe.Line
+import se.copypasta.recipe.RecipeDraft
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -60,6 +61,25 @@ class ImportTest {
         assertEquals(listOf(Line("Bake at 230 °C.", "Bake at 450°F.")), recipe.steps)
         assertEquals(recipe, database.recipes().byId(recipe.id).first())
         assertNull(model.state.first { it.draft == null }.error)
+    }
+
+    @Test fun `chosen servings and photo are kept with the recipe`() = runBlocking {
+        val recipes = database.recipes()
+        val id = recipes.insert(RecipeDraft(title = "Bread", imageUrl = "https://example.com/a.jpg").toRecipe(1))
+        recipes.setChosenServings(id, 6.0)
+        recipes.setPhoto(id, "1.jpg")
+        val recipe = recipes.withImageUrl().single()
+        assertEquals(6.0, recipe.chosenServings)
+        assertEquals("1.jpg", recipe.photo)
+    }
+
+    @Test fun `servings step through whole numbers and a half`() {
+        assertEquals(listOf(5.0, 4.0, 0.5), listOf(nextUp(4.0), nextDown(4.5), nextDown(1.0)))
+        assertEquals(1.0, nextUp(0.5), 0.0)
+        assertEquals(listOf("4", "1.5"), listOf(countText(4.0), countText(1.5)))
+        assertEquals(1.5, parseCount("1,5"))
+        assertNull(parseCount("0"))
+        assertNull(parseCount(""))
     }
 
     @Test fun `an unsaved review survives the app being closed`() = runBlocking {

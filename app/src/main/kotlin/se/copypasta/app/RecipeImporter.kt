@@ -66,10 +66,13 @@ class RecipeImporter(private val fetch: (String) -> Document = ::download) {
     }
 }
 
+/** Many recipe sites turn away clients that don't look like a browser. */
+internal const val USER_AGENT =
+    "Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36"
+
 private fun download(url: String): Document =
     Jsoup.connect(url)
-        // Many recipe sites turn away clients that don't look like a browser.
-        .userAgent("Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Mobile Safari/537.36")
+        .userAgent(USER_AGENT)
         .header("Accept", "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8")
         .header("Accept-Language", "sv-SE,sv;q=0.9,en;q=0.8")
         .timeout(20_000)

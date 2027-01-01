@@ -1,5 +1,6 @@
 package se.copypasta.recipe
 
+import java.net.URL
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -28,7 +29,8 @@ object RecipeParser {
         return found?.copy(
             title = found.title.ifBlank { pageTitle(page) },
             sourceUrl = url,
-            imageUrl = found.imageUrl ?: page.selectFirst("meta[property=og:image]")?.attr("abs:content")?.ifBlank { null },
+            imageUrl = absolute(found.imageUrl, url)
+                ?: absolute(page.selectFirst("meta[property=og:image]")?.attr("content"), url),
         )
     }
 
@@ -123,7 +125,14 @@ object RecipeParser {
         is JsonArray -> element.firstNotNullOfOrNull { image(it) }
         is JsonObject -> image(element["url"] ?: element["contentUrl"])
         else -> null
-    }?.takeIf { it.startsWith("http") }
+    }?.takeIf { it.isNotBlank() }
+
+    /** Sites also give image addresses as "/images/a.jpg" or "//cdn.example.com/a.jpg". */
+    @Suppress("DEPRECATION") // URI, the suggested replacement, rejects addresses with spaces in them.
+    private fun absolute(address: String?, page: String): String? =
+        address?.trim()?.ifBlank { null }
+            ?.let { runCatching { URL(URL(page), it).toString() }.getOrNull() }
+            ?.takeIf { it.startsWith("http") }
 
     private fun strings(element: JsonElement?): List<String> = when (element) {
         is JsonPrimitive -> listOfNotNull(element.contentOrNull)

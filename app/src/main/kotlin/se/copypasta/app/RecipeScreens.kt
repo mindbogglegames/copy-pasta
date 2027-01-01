@@ -2,6 +2,7 @@ package se.copypasta.app
 
 import android.content.ActivityNotFoundException
 import android.content.Intent
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -25,8 +27,11 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.heading
@@ -35,7 +40,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
+import coil3.compose.AsyncImage
+import kotlin.math.abs
+import se.copypasta.recipe.IngredientScaler
 import se.copypasta.recipe.Line
+import se.copypasta.recipe.Servings
 
 @Composable
 internal fun BackButton(onClick: () -> Unit) {
@@ -61,7 +70,7 @@ private fun summary(servings: String, totalMinutes: Int?): String {
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RecipeListScreen(recipes: List<Recipe>?, onImport: () -> Unit, onOpen: (Long) -> Unit) {
+fun RecipeListScreen(recipes: List<Recipe>?, photos: PhotoStore, onImport: () -> Unit, onOpen: (Long) -> Unit) {
     Scaffold(
         topBar = { TopAppBar(title = { Text("Copy Pasta") }) },
         floatingActionButton = {
@@ -83,9 +92,11 @@ fun RecipeListScreen(recipes: List<Recipe>?, onImport: () -> Unit, onOpen: (Long
             }
             else -> LazyColumn(contentPadding = padding + 88.dp, modifier = Modifier.fillMaxSize()) {
                 items(recipes, key = { it.id }) { recipe ->
-                    val details = summary(recipe.servings, recipe.totalMinutes)
+                    val details = summary(servingsText(recipe), recipe.totalMinutes)
                     ListItem(
                         supportingContent = if (details.isEmpty()) null else ({ Text(details) }),
+                        leadingContent = { Thumbnail(recipe, photos) },
+                        verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.clickable { onOpen(recipe.id) },
                     ) { Text(recipe.title) }
                     HorizontalDivider()
@@ -97,17 +108,30 @@ fun RecipeListScreen(recipes: List<Recipe>?, onImport: () -> Unit, onOpen: (Long
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun RecipeScreen(recipe: Recipe?, onBack: () -> Unit) {
+fun RecipeScreen(recipe: Recipe?, photos: PhotoStore, onServings: (Double?) -> Unit, onBack: () -> Unit) {
     val context = LocalContext.current
     Scaffold(topBar = { TopAppBar(title = {}, navigationIcon = { BackButton(onBack) }) }) { padding ->
         if (recipe == null) return@Scaffold
+        // Recipes that don't say how much they make are scaled as "2 × the recipe".
+        val original = remember(recipe.servings) { Servings.parse(recipe.servings) ?: Servings(1.0, "× the recipe") }
+        val factor = (recipe.chosenServings ?: original.count) / original.count
         LazyColumn(
             contentPadding = padding + 32.dp,
             modifier = Modifier.fillMaxSize().padding(horizontal = 16.dp),
         ) {
+            recipe.photo?.let { photo ->
+                item {
+                    AsyncImage(
+                        model = photos.file(photo),
+                        contentDescription = "Photo of ${recipe.title}",
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier.padding(bottom = 16.dp).recipePhoto(),
+                    )
+                }
+            }
             item {
                 Text(recipe.title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.semantics { heading() })
-                val details = summary(recipe.servings, recipe.totalMinutes)
+                val details = summary("", recipe.totalMinutes)
                 if (details.isNotEmpty()) {
                     Text(details, color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.padding(top = 4.dp))
                 }
@@ -124,11 +148,27 @@ fun RecipeScreen(recipe: Recipe?, onBack: () -> Unit) {
                     ) { Text(recipe.sourceUrl.toUri().host ?: "Original page") }
                 }
             }
-            if (recipe.ingredients.isNotEmpty()) item { SectionTitle("Ingredients") }
-            items(recipe.ingredients) { line ->
-                if (line.heading) Subheading(line) else Text(line.text, Modifier.padding(vertical = 6.dp))
+            if (recipe.ingredients.isNotEmpty()) {
+                item {
+                    SectionTitle("Ingredients")
+                    ServingsPicker(recipe.id, original, recipe.chosenServings, onServings)
+                }
             }
-            if (recipe.steps.isNotEmpty()) item { SectionTitle("Steps") }
+            items(recipe.ingredients) { line ->
+                if (line.heading) Subheading(line) else Text(IngredientScaler.scale(line.text, factor), Modifier.padding(vertical = 6.dp))
+            }
+            if (recipe.steps.isNotEmpty()) {
+                item {
+                    SectionTitle("Steps")
+                    if (abs(factor - 1) > 0.001 && recipe.steps.any { IngredientScaler.mentionsAmount(it.text) }) {
+                        Text(
+                            "Amounts in the steps are for the original recipe, not for your servings.",
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(bottom = 8.dp),
+                        )
+                    }
+                }
+            }
             val numbers = stepNumbers(recipe.steps)
             items(recipe.steps.size) { index ->
                 val line = recipe.steps[index]
@@ -141,6 +181,24 @@ fun RecipeScreen(recipe: Recipe?, onBack: () -> Unit) {
                     }
                 }
             }
+        }
+    }
+}
+
+private fun servingsText(recipe: Recipe): String {
+    val chosen = recipe.chosenServings ?: return recipe.servings
+    val label = Servings.parse(recipe.servings)?.label ?: return recipe.servings
+    return "${countText(chosen)} $label"
+}
+
+@Composable
+private fun Thumbnail(recipe: Recipe, photos: PhotoStore) {
+    val shape = Modifier.size(64.dp).clip(MaterialTheme.shapes.medium)
+    if (recipe.photo != null) {
+        AsyncImage(photos.file(recipe.photo), contentDescription = null, shape, contentScale = ContentScale.Crop)
+    } else {
+        Box(shape.background(MaterialTheme.colorScheme.surfaceVariant), Alignment.Center) {
+            Text(recipe.title.take(1).uppercase(), style = MaterialTheme.typography.titleLarge)
         }
     }
 }

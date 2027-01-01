@@ -1,5 +1,6 @@
 package se.copypasta.app
 
+import androidx.room.AutoMigration
 import androidx.room.Dao
 import androidx.room.Database
 import androidx.room.Delete
@@ -26,6 +27,10 @@ data class Recipe(
     val sourceUrl: String?,
     val imageUrl: String?,
     val createdAt: Long,
+    /** File name in [PhotoStore], or null while there is no photo on the phone. */
+    val photo: String? = null,
+    /** The number of servings the user picked, or null for what the recipe says. */
+    val chosenServings: Double? = null,
 )
 
 fun RecipeDraft.toRecipe(createdAt: Long) = Recipe(
@@ -50,6 +55,15 @@ interface RecipeDao {
     @Insert
     suspend fun insert(recipe: Recipe): Long
 
+    @Query("SELECT * FROM recipes WHERE imageUrl IS NOT NULL")
+    suspend fun withImageUrl(): List<Recipe>
+
+    @Query("UPDATE recipes SET photo = :photo WHERE id = :id")
+    suspend fun setPhoto(id: Long, photo: String)
+
+    @Query("UPDATE recipes SET chosenServings = :servings WHERE id = :id")
+    suspend fun setChosenServings(id: Long, servings: Double?)
+
     @Delete
     suspend fun delete(recipe: Recipe)
 }
@@ -64,7 +78,7 @@ class LineListConverter {
     fun fromJson(text: String): List<Line> = json.decodeFromString(text)
 }
 
-@Database(entities = [Recipe::class], version = 1)
+@Database(entities = [Recipe::class], version = 2, autoMigrations = [AutoMigration(from = 1, to = 2)])
 @TypeConverters(LineListConverter::class)
 abstract class RecipeDatabase : RoomDatabase() {
     abstract fun recipes(): RecipeDao

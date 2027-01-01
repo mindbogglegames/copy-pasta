@@ -36,6 +36,19 @@ class RecipeParserTest {
         assertFalse(recipe.guessed)
     }
 
+    @Test fun `finds the photo however the site gives it`() {
+        fun image(json: String, head: String = "") = parse(
+            """$head<script type="application/ld+json">{"@type":"Recipe","name":"X","recipeIngredient":["1 egg"],
+            "recipeInstructions":["Boil."],"image":$json}</script>""",
+        ).imageUrl
+        val og = """<meta property="og:image" content="/og.jpg">"""
+
+        assertEquals("https://example.com/a.jpg", image(""""/a.jpg""""))
+        assertEquals("https://cdn.example.com/a.jpg", image("""["//cdn.example.com/a.jpg","b.jpg"]"""))
+        assertEquals("https://example.com/og.jpg", image("""{"@id":"#photo"}""", og))
+        assertNull(image("[]"))
+    }
+
     @Test fun `keeps section names as headings`() {
         val recipe = jsonLd(
             """[{"@type":"Recipe","name":"Cake","recipeIngredient":["2 eggs"],"recipeInstructions":[

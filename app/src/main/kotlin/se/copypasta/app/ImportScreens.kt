@@ -30,15 +30,18 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import coil3.compose.AsyncImage
 import kotlinx.coroutines.launch
 import se.copypasta.recipe.Line
 import se.copypasta.recipe.RecipeDraft
@@ -148,6 +151,9 @@ fun ReviewScreen(
                     }
                 }
             }
+            draft.imageUrl?.let { url ->
+                item { PhotoPreview(url, onRemove = { onEdit(draft.copy(imageUrl = null)) }) }
+            }
             item {
                 OutlinedTextField(
                     value = draft.title,
@@ -170,6 +176,23 @@ fun ReviewScreen(
             lineEditor("Ingredients", "ingredient", draft.ingredients) { onEdit(draft.copy(ingredients = it)) }
             lineEditor("Steps", "step", draft.steps) { onEdit(draft.copy(steps = it)) }
         }
+    }
+}
+
+@Composable
+private fun PhotoPreview(url: String, onRemove: () -> Unit) {
+    // A broken photo link is no use to the user, so show nothing for it.
+    var failed by remember(url) { mutableStateOf(false) }
+    if (failed) return
+    Column {
+        AsyncImage(
+            model = photoRequest(LocalContext.current, url),
+            contentDescription = "Photo from the recipe page",
+            contentScale = ContentScale.Crop,
+            onError = { failed = true },
+            modifier = Modifier.recipePhoto(),
+        )
+        TextButton(onRemove) { Text("Remove photo") }
     }
 }
 
