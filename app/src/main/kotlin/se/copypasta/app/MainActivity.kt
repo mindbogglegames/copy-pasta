@@ -31,8 +31,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        // After a rotation the old share intent is still attached, but it was handled already.
-        if (savedInstanceState == null) shared = sharedText(intent)
+        // After a rotation the old share intent is still attached, but it was usually handled already.
+        shared = if (savedInstanceState == null) sharedText(intent) else savedInstanceState.getString(SHARED)
         setContent {
             CopyPastaTheme {
                 Navigation(application as CopyPastaApp, shared, onSharedHandled = { shared = null })
@@ -43,6 +43,11 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         sharedText(intent)?.let { shared = it }
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(SHARED, shared)
     }
 
     private fun sharedText(intent: Intent?): String? {
@@ -56,6 +61,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+private const val SHARED = "shared"
 private const val LIST = "list"
 private const val IMPORT = "import"
 

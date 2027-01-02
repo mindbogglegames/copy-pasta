@@ -1,6 +1,7 @@
 package se.copypasta.app
 
 import android.content.Intent
+import android.os.Bundle
 import android.text.SpannableString
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModelProvider
@@ -10,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.jsoup.HttpStatusException
@@ -128,6 +130,15 @@ class ImportTest {
         assertEquals("Soup", title(Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, recipe)))
         assertEquals("Soup", title(Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, SpannableString(recipe))))
         assertEquals("Soup", title(Intent(Intent.ACTION_PROCESS_TEXT).putExtra(Intent.EXTRA_PROCESS_TEXT, recipe)))
+    }
+
+    @Test fun `shared text survives Android restarting the screen before it is shown`() = runBlocking {
+        val intent = Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "Soup\n2 carrots\n1 onion\nBoil it all for a while.")
+        val saved = Bundle()
+        Robolectric.buildActivity(MainActivity::class.java, intent).create().start().saveInstanceState(saved).stop().destroy()
+        val activity = Robolectric.buildActivity(MainActivity::class.java, intent).setup(saved)
+        val model = ViewModelProvider(activity.get())[ImportViewModel::class.java]
+        assertEquals("Soup", withTimeout(5_000) { model.state.first { it.draft != null } }.draft?.title)
     }
 
     @Test fun `finds the address in pasted text`() {
