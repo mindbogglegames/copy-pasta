@@ -25,6 +25,12 @@ sealed interface ImportResult {
 class RecipeImporter(private val fetch: (String) -> Document = ::download) {
 
     suspend fun fromUrl(url: String): ImportResult = withContext(Dispatchers.IO) {
+        // Claude shows chats only in a real browser, so downloading one can't work.
+        if (CLAUDE_LINK.containsMatchIn(url)) {
+            return@withContext ImportResult.Failure(
+                "That's a link to the Claude chat, which the app can't read. Copy the recipe text in Claude and paste it here instead.",
+            )
+        }
         try {
             read(fetch(url), url)
         } catch (e: HttpStatusException) {
@@ -65,6 +71,8 @@ class RecipeImporter(private val fetch: (String) -> Document = ::download) {
         else ImportResult.Success(draft.toMetric())
     }
 }
+
+private val CLAUDE_LINK = Regex("""^https?://(?:www\.)?claude\.ai(?:/|$)""", RegexOption.IGNORE_CASE)
 
 /** Many recipe sites turn away clients that don't look like a browser. */
 internal const val USER_AGENT =

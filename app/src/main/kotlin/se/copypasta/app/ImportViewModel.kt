@@ -42,10 +42,11 @@ class ImportViewModel(
 
     private fun update(change: ImportState.() -> ImportState) {
         val new = _state.value.change()
-        _state.value = new
         // Saved as JSON so that edits survive if Android closes the app in the background, for
-        // example while the user checks something in the browser.
+        // example while the user checks something in the browser. Saved first, so that whatever
+        // the screen shows can be restored.
         saved[KEY] = Json.encodeToString(new)
+        _state.value = new
     }
 
     fun setInput(text: String) = update { copy(input = text, error = null) }

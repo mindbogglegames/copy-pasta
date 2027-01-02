@@ -150,6 +150,94 @@ class RecipeParserTest {
         assertEquals(listOf("Rub the butter into the flour and salt.", "Bake at 425F for 12 minutes."), recipe.stepTexts())
     }
 
+    private val fromClaude = """
+        Chickpea and spinach curry
+        Serves: 2
+        Time: 1 h 10 min
+
+        Ingredients
+        - 400 g chickpeas, drained
+        - 1 tbsp oil
+        For the rice:
+        - 2 dl basmati rice
+        - Salt
+
+        Method
+        1. Fry the onion in the oil for 5 minutes.
+        2. Add the chickpeas.
+        3. Serve with the rice.
+    """.trimIndent()
+
+    private fun checkCurry(recipe: RecipeDraft) {
+        assertEquals("Chickpea and spinach curry", recipe.title)
+        assertEquals(2.0, Servings.parse(recipe.servings)!!.count, 0.0)
+        assertEquals(70, recipe.totalMinutes)
+        assertEquals(
+            listOf("400 g chickpeas, drained", "1 tbsp oil", "For the rice:", "2 dl basmati rice", "Salt"),
+            recipe.ingredientTexts(),
+        )
+        assertTrue(recipe.ingredients[2].heading)
+        assertEquals(
+            listOf("Fry the onion in the oil for 5 minutes.", "Add the chickpeas.", "Serve with the rice."),
+            recipe.stepTexts(),
+        )
+    }
+
+    // The format that the README asks Claude for.
+    @Test fun `reads a recipe in the format Claude is asked for`() {
+        checkCurry(TextRecipeParser.parsePasted(fromClaude)!!)
+        // Selecting text on a phone can lose the bullets and numbers.
+        checkCurry(TextRecipeParser.parsePasted(fromClaude.replace(Regex("(?m)^(?:- |\\d\\. )"), ""))!!)
+    }
+
+    @Test fun `reads only the code block of a whole chat reply`() {
+        checkCurry(
+            TextRecipeParser.parsePasted(
+                "Here's one that uses up 2 things:\n- 1 onion\n- 2 carrots\n\n```text\n$fromClaude\n```\n\nWant a side dish too?",
+            )!!,
+        )
+    }
+
+    @Test fun `reads an ordinary Claude reply in Markdown`() {
+        val recipe = TextRecipeParser.parsePasted(
+            """
+            Here's a quick dinner with what you have!
+
+            ## 🍛 Chickpea and spinach curry
+
+            **Serves:** 2 | **Time:** 1 h 10 min
+
+            ### 🥕 Ingredients (for 2)
+            - **400 g** chickpeas, drained
+            * 1 tbsp *oil*
+
+            **For the rice:**
+            - [ ] 2 dl [basmati rice](https://example.com/rice)
+            - Salt
+
+            ---
+
+            ### Method (about 1 hour):
+            1. Fry the onion in the **oil** for 5 minutes.
+            2. Add the chickpeas.
+            3\. Serve with the rice.
+
+            Want me to make it spicier?
+            """.trimIndent(),
+        )!!
+        checkCurry(recipe)
+    }
+
+    @Test fun `bold subheadings and bold steps are told apart from amounts`() {
+        val recipe = TextRecipeParser.parsePasted(
+            "**Omelette**\n**Ingredients**\n**3 eggs**\n**Filling**\n1 dl cheese\n**Instructions**\n1. **Whisk** the eggs.\n2. **Fry.** Use 2 * 3 drops_of_oil.\n**Tip:** Add ham.",
+        )!!
+        assertEquals("Omelette", recipe.title)
+        assertEquals(listOf("3 eggs", "Filling", "1 dl cheese"), recipe.ingredientTexts())
+        assertEquals(listOf(false, true, false), recipe.ingredients.map { it.heading })
+        assertEquals(listOf("Whisk the eggs.", "Fry. Use 2 * 3 drops_of_oil."), recipe.stepTexts())
+    }
+
     @Test fun `conversion keeps the original wording`() {
         val recipe = TextRecipeParser.parsePasted("Ingredients\n1 cup milk\n2 cups flour\n2 eggs\nMethod\nBake at 250 degrees.")!!.toMetric()
         assertEquals(Line("2.4 dl milk", "1 cup milk"), recipe.ingredients[0])

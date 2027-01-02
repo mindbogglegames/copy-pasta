@@ -31,8 +31,8 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        // After a rotation the old share intent is still attached, but it was handled already.
-        if (savedInstanceState == null) shared = sharedText(intent)
+        // After a rotation the old share intent is still attached, but it was usually handled already.
+        shared = if (savedInstanceState == null) sharedText(intent) else savedInstanceState.getString(SHARED)
         setContent {
             CopyPastaTheme {
                 Navigation(application as CopyPastaApp, shared, onSharedHandled = { shared = null })
@@ -45,10 +45,23 @@ class MainActivity : ComponentActivity() {
         sharedText(intent)?.let { shared = it }
     }
 
-    private fun sharedText(intent: Intent?): String? =
-        intent?.takeIf { it.action == Intent.ACTION_SEND }?.getStringExtra(Intent.EXTRA_TEXT)?.takeIf { it.isNotBlank() }
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putString(SHARED, shared)
+    }
+
+    private fun sharedText(intent: Intent?): String? {
+        val extra = when (intent?.action) {
+            Intent.ACTION_SEND -> Intent.EXTRA_TEXT
+            Intent.ACTION_PROCESS_TEXT -> Intent.EXTRA_PROCESS_TEXT
+            else -> return null
+        }
+        // Some apps send styled text, which getStringExtra would drop.
+        return intent.getCharSequenceExtra(extra)?.toString()?.takeIf { it.isNotBlank() }
+    }
 }
 
+private const val SHARED = "shared"
 private const val LIST = "list"
 private const val IMPORT = "import"
 

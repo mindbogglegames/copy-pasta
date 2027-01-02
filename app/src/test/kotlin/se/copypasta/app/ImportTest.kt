@@ -1,12 +1,17 @@
 package se.copypasta.app
 
+import android.content.Intent
+import android.os.Bundle
+import android.text.SpannableString
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModelProvider
 import androidx.room.Room
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.jsoup.HttpStatusException
@@ -19,6 +24,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import se.copypasta.recipe.Line
@@ -105,6 +111,34 @@ class ImportTest {
         assertTrue(errorFrom(RecipeImporter { throw HttpStatusException("no", 403, it) })!!.contains("blocked"))
         assertTrue(errorFrom(RecipeImporter { Jsoup.parse("<p>News</p>") })!!.contains("No recipe found"))
         assertNotNull(errorFrom(RecipeImporter { throw IOException() }))
+    }
+
+    @Test fun `a link to a Claude chat is explained without trying to load it`() = runBlocking {
+        val model = viewModel(importer = RecipeImporter { throw AssertionError("should not be called") })
+        model.startWith("https://claude.ai/share/0b1c")
+        assertTrue(model.finished().error!!.contains("Copy the recipe text"))
+    }
+
+    @Test fun `text shared or selected in another app opens for review`() {
+        val recipe = "Soup\nIngredients\n2 carrots\n1 onion\nMethod\nBoil."
+        fun title(intent: Intent): String? {
+            val activity = Robolectric.buildActivity(MainActivity::class.java, intent).setup()
+            val model = ViewModelProvider(activity.get())[ImportViewModel::class.java]
+            return runBlocking { model.state.first { it.draft != null || it.error != null } }.draft?.title
+        }
+
+        assertEquals("Soup", title(Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, recipe)))
+        assertEquals("Soup", title(Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, SpannableString(recipe))))
+        assertEquals("Soup", title(Intent(Intent.ACTION_PROCESS_TEXT).putExtra(Intent.EXTRA_PROCESS_TEXT, recipe)))
+    }
+
+    @Test fun `shared text survives Android restarting the screen before it is shown`() = runBlocking {
+        val intent = Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, "Soup\n2 carrots\n1 onion\nBoil it all for a while.")
+        val saved = Bundle()
+        Robolectric.buildActivity(MainActivity::class.java, intent).create().start().saveInstanceState(saved).stop().destroy()
+        val activity = Robolectric.buildActivity(MainActivity::class.java, intent).setup(saved)
+        val model = ViewModelProvider(activity.get())[ImportViewModel::class.java]
+        assertEquals("Soup", withTimeout(5_000) { model.state.first { it.draft != null } }.draft?.title)
     }
 
     @Test fun `finds the address in pasted text`() {
