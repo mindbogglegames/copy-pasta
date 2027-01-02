@@ -71,7 +71,7 @@ fun ImportScreen(
                 onValueChange = onInput,
                 label = { Text("Link or recipe text") },
                 supportingText = {
-                    Text(state.error ?: "Paste a web address. If a site can't be read, paste the recipe's text instead.")
+                    Text(state.error ?: "Paste a web address, or the text of a recipe, for example from a Claude chat.")
                 },
                 isError = state.error != null,
                 enabled = !state.loading,

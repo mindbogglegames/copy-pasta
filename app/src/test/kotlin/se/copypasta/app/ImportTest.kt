@@ -1,6 +1,9 @@
 package se.copypasta.app
 
+import android.content.Intent
+import android.text.SpannableString
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.ViewModelProvider
 import androidx.room.Room
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +22,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import se.copypasta.recipe.Line
@@ -105,6 +109,25 @@ class ImportTest {
         assertTrue(errorFrom(RecipeImporter { throw HttpStatusException("no", 403, it) })!!.contains("blocked"))
         assertTrue(errorFrom(RecipeImporter { Jsoup.parse("<p>News</p>") })!!.contains("No recipe found"))
         assertNotNull(errorFrom(RecipeImporter { throw IOException() }))
+    }
+
+    @Test fun `a link to a Claude chat is explained without trying to load it`() = runBlocking {
+        val model = viewModel(importer = RecipeImporter { throw AssertionError("should not be called") })
+        model.startWith("https://claude.ai/share/0b1c")
+        assertTrue(model.finished().error!!.contains("Copy the recipe text"))
+    }
+
+    @Test fun `text shared or selected in another app opens for review`() {
+        val recipe = "Soup\nIngredients\n2 carrots\n1 onion\nMethod\nBoil."
+        fun title(intent: Intent): String? {
+            val activity = Robolectric.buildActivity(MainActivity::class.java, intent).setup()
+            val model = ViewModelProvider(activity.get())[ImportViewModel::class.java]
+            return runBlocking { model.state.first { it.draft != null || it.error != null } }.draft?.title
+        }
+
+        assertEquals("Soup", title(Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, recipe)))
+        assertEquals("Soup", title(Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_TEXT, SpannableString(recipe))))
+        assertEquals("Soup", title(Intent(Intent.ACTION_PROCESS_TEXT).putExtra(Intent.EXTRA_PROCESS_TEXT, recipe)))
     }
 
     @Test fun `finds the address in pasted text`() {
